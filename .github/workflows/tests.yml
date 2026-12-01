@@ -1,0 +1,41 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password  # throwaway CI container only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -pci-root-password"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: "3306"
+      DB_USER: root
+      DB_PASSWORD: ci-root-password
+      DB_NAME: dental_clinic
+      TEST_DB_NAME: dental_clinic_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb python3-tk
+          python -m pip install -r requirements-dev.txt
+      - name: Load schema, sample data and views
+        run: python -m app.setup_db --yes
+      - name: Run example queries
+        run: mysql -h 127.0.0.1 -u root -p"$DB_PASSWORD" dental_clinic < sql/04_queries.sql > /dev/null
+      - name: Run tests (including GUI smoke tests on a virtual display)
+        run: xvfb-run -a python -m pytest
